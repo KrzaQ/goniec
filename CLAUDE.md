@@ -583,9 +583,15 @@ goniec's own would rebuild pi's tool loop, compaction and sessions.
   20 in a session, every call goes to the user, so a model cannot reword a
   command until it passes. An unusable answer counts as `forward`.
 - **Choosing the model.** `!model [96|192|262] [unc|oblit]` sets the
-  thread's model; `!model` alone shows it. The variant is part of the model
-  name (`qwen3.8-27b-unc-96k`, or `-192k`, the default size). A process keeps
-  its model, so the next
+  thread's model; `!model` alone shows it. The variant is part of the
+  model's Ollama alias. The AI session's aliases name the size, MTP and where images
+  are encoded (`qwen3.8-27b-unc-96k-mtp-imggpu`); they follow no single
+  pattern, so `pi.rs` lists the eight variants with their window, vision and
+  earlier aliases. A saved choice that names an earlier alias moves to the
+  current one. Three variants have no vision (`-noimg`: 192 oblit, 262
+  normal, 262 oblit): pi gets them as text-only models, and a message's
+  images reach them only as file paths, with a line that says why. A
+  process keeps its model, so the next
   message starts the conversation again on the new one, with its context
   (tested live: 25 s with the reload). `!new` keeps the thread's model.
 - **One process per pi bot.** A model fills most of the one GPU.

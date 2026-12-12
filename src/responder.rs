@@ -629,10 +629,10 @@ impl Responder {
                 if words.is_empty() {
                     let current = owner
                         .and_then(|o| o.model)
-                        .unwrap_or_else(|| pi::default_model(keys));
+                        .map_or_else(pi::default_model, |m| pi::current(&m));
                     return Ok(format!("This thread runs `{current}`. {}", pi::usage()));
                 }
-                let model = pi::parse_model(keys, &words)?;
+                let model = pi::parse_model(&words)?;
                 let owner = match owner {
                     Some(owner) => owner,
                     None => Owner {
@@ -727,7 +727,7 @@ impl Responder {
         if keys.on_pi(nick) {
             let model = owner
                 .and_then(|o| o.model.clone())
-                .unwrap_or_else(|| pi::default_model(keys));
+                .map_or_else(pi::default_model, |m| pi::current(&m));
             let window = pi::window(&model);
             let used = owner.and_then(|o| {
                 let running = self.running.get(&o.session_id);
@@ -820,7 +820,8 @@ async fn spawn(
         std::env::var("PATH").unwrap_or_default()
     );
     let on_pi = keys.on_pi(nick);
-    let pi_model = on_pi.then(|| model.unwrap_or_else(|| pi::default_model(keys)));
+    // A saved choice may name an earlier alias of the same model.
+    let pi_model = on_pi.then(|| model.map_or_else(pi::default_model, |m| pi::current(&m)));
     let (mut command, fingerprint) = match &pi_model {
         Some(model) => (pi_command(keys, dir, session_id, model, &goniec)?, None),
         None => {
@@ -1173,7 +1174,16 @@ async fn feed(
     if std::mem::take(&mut conv.state.lock().unwrap().stopped) {
         prompt = format!("{}\n{prompt}", headless::STOPPED_LINE);
     }
-    let images = headless::images(&instructions);
+    let mut images = headless::images(&instructions);
+    // A model without vision gets the files' paths, which the prompt
+    // already names, and a word why it does not see them.
+    if let Some(model) = &conv.pi_model
+        && !images.is_empty()
+        && !pi::vision(model)
+    {
+        images.clear();
+        prompt.push_str(&format!("\n{}", headless::NO_VISION_LINE));
+    }
     let line = if conv.pi_model.is_some() {
         pi::prompt_line(&prompt, &images)
     } else {

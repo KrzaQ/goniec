@@ -438,7 +438,7 @@ pub async fn decide(tool: &str, input: &Value) -> Result<Value> {
         return Ok(decision(false, "no trusted user, so nobody can approve"));
     };
     let place = Place::from_env();
-    let model = std::env::var("GONIEC_MODEL").unwrap_or_else(|_| pi::default_model(&keys));
+    let model = std::env::var("GONIEC_MODEL").unwrap_or_else(|_| pi::default_model());
 
     // Logging only: the verdict is recorded and decides nothing yet. A
     // failure here must not stop the question.

@@ -101,6 +101,11 @@ pub fn prompt(instructions: &[Record], others_waiting: usize) -> String {
     parts.join("\n\n")
 }
 
+/// Added when a message has images and the model cannot see them.
+pub const NO_VISION_LINE: &str = "[goniec] This model does not see images, so the message's \
+    images are not in the prompt. Their files are saved at the paths listed above. Tell the \
+    user if you need a model with vision (`!model`).";
+
 /// Starts the turn after the user stopped one with `!stop`.
 pub const STOPPED_LINE: &str = "[goniec] The user stopped your previous turn. Drop that task, \
     and do only what this message asks.";

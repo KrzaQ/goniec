@@ -43,16 +43,117 @@ export default function (pi: any) {
 }
 "#;
 
-/// The default base model. A model's name adds the variant to it: `-unc` or
-/// `-oblit` for the flavor, then `-96k`, `-192k` or `-262k` for the context.
-const DEFAULT_MODEL: &str = "qwen3.8-27b";
+/// One model a pi bot can run.
+struct Variant {
+    /// The `!model` words: the context size and the flavor ("" is normal).
+    size: &'static str,
+    flavor: &'static str,
+    /// The Ollama alias. It says whether the model has MTP and where it
+    /// encodes images: `imggpu`, `imgcpu`, or `noimg` for no vision.
+    name: &'static str,
+    window: u64,
+    vision: bool,
+    /// Earlier aliases of the same weights, which a saved `!model` choice
+    /// may still name.
+    old: &'static [&'static str],
+}
 
-/// The variants that exist: context label, suffix, tokens, flavors.
-const SIZES: [(&str, &str, u64, &[&str]); 3] = [
-    ("96", "-96k", 98_304, &["", "unc"]),
-    ("192", "-192k", 196_608, &["", "unc", "oblit"]),
-    ("262", "-262k", 262_144, &["", "unc", "oblit"]),
+/// The variants, with the AI session's alias names (renamed 2026-12-12).
+/// The names no longer follow one pattern, so they are listed, not built.
+const VARIANTS: [Variant; 8] = [
+    Variant {
+        size: "96",
+        flavor: "",
+        name: "qwen3.8-27b-96k-mtp-imggpu",
+        window: 98_304,
+        vision: true,
+        old: &["qwen3.8-27b-96k"],
+    },
+    Variant {
+        size: "96",
+        flavor: "unc",
+        name: "qwen3.8-27b-unc-96k-mtp-imggpu",
+        window: 98_304,
+        vision: true,
+        old: &["qwen3.8-27b-unc-96k"],
+    },
+    Variant {
+        size: "192",
+        flavor: "",
+        name: "qwen3.8-27b-192k-mtp-imggpu",
+        window: 196_608,
+        vision: true,
+        old: &["qwen3.8-27b", "qwen3.8-27b-192k"],
+    },
+    Variant {
+        size: "192",
+        flavor: "unc",
+        name: "qwen3.8-27b-unc-192k-mtp-imggpu",
+        window: 196_608,
+        vision: true,
+        old: &["qwen3.8-27b-unc", "qwen3.8-27b-unc-192k"],
+    },
+    Variant {
+        size: "192",
+        flavor: "oblit",
+        name: "qwen3.8-27b-oblit-192k-mtp-noimg",
+        window: 196_608,
+        vision: false,
+        old: &["qwen3.8-27b-oblit", "qwen3.8-27b-oblit-192k"],
+    },
+    Variant {
+        size: "262",
+        flavor: "",
+        name: "qwen3.8-27b-262k-mtp-noimg",
+        window: 262_144,
+        vision: false,
+        old: &["qwen3.8-27b-262k"],
+    },
+    Variant {
+        size: "262",
+        flavor: "unc",
+        name: "qwen3.8-27b-unc-262k-mtp-imggpu",
+        window: 262_144,
+        vision: true,
+        old: &["qwen3.8-27b-unc-262k"],
+    },
+    Variant {
+        size: "262",
+        flavor: "oblit",
+        name: "qwen3.8-27b-oblit-262k-mtp-noimg",
+        window: 262_144,
+        vision: false,
+        old: &["qwen3.8-27b-oblit-262k"],
+    },
 ];
+
+/// The variant a bot starts with.
+const DEFAULT_SIZE: &str = "192";
+
+fn variant(name: &str) -> Option<&'static Variant> {
+    VARIANTS
+        .iter()
+        .find(|v| v.name == name || v.old.contains(&name))
+}
+
+fn default_variant() -> &'static Variant {
+    VARIANTS
+        .iter()
+        .find(|v| v.size == DEFAULT_SIZE && v.flavor.is_empty())
+        .expect("the default variant exists")
+}
+
+/// The current alias for a model name, which may be an earlier alias saved
+/// with a thread. A name goniec does not know stays as it is.
+pub fn current(name: &str) -> String {
+    variant(name).map_or_else(|| name.to_owned(), |v| v.name.to_owned())
+}
+
+/// The model sees images. Not known means no: the files are still saved
+/// and named in the prompt.
+pub fn vision(name: &str) -> bool {
+    variant(name).is_some_and(|v| v.vision)
+}
 
 /// Where compaction starts, per context size, in tokens: the same points as
 /// the user's chat in Open WebUI. The headroom absorbs one response, whose
@@ -63,13 +164,6 @@ fn compact_at(window: u64) -> u64 {
         196_608 => 175_000,
         _ => 240_000,
     }
-}
-
-/// The variant a bot starts with.
-const DEFAULT_VARIANT: &str = "192";
-
-fn base(keys: &Keys) -> &str {
-    keys.pi_model.as_deref().unwrap_or(DEFAULT_MODEL)
 }
 
 /// The `pi` binary. Default: `~/.local/bin/pi`, because a service's PATH may
@@ -90,69 +184,69 @@ pub fn url(keys: &Keys) -> &str {
         .unwrap_or("http://localhost:11434/v1")
 }
 
-fn model_id(base: &str, size_suffix: &str, flavor: &str) -> String {
-    match flavor {
-        "" => format!("{base}{size_suffix}"),
-        flavor => format!("{base}-{flavor}{size_suffix}"),
-    }
-}
-
 /// The model for `!model` arguments, like `96`, `192 unc` or `unc 262`.
-pub fn parse_model(keys: &Keys, args: &str) -> Result<String> {
-    let mut size = DEFAULT_VARIANT;
+pub fn parse_model(args: &str) -> Result<String> {
+    let mut size = DEFAULT_SIZE;
     let mut flavor = "";
     for word in args.split_whitespace() {
         let word = word.to_lowercase();
-        if let Some((label, ..)) = SIZES.iter().find(|(label, ..)| *label == word) {
-            size = label;
-        } else if word == "unc" || word == "oblit" {
-            flavor = if word == "unc" { "unc" } else { "oblit" };
+        if let Some(v) = VARIANTS.iter().find(|v| v.size == word) {
+            size = v.size;
+        } else if let Some(v) = VARIANTS
+            .iter()
+            .find(|v| !v.flavor.is_empty() && v.flavor == word)
+        {
+            flavor = v.flavor;
         } else if word != "normal" {
             bail!("unknown model word `{word}`. {}", usage());
         }
     }
-    let (label, suffix, _, flavors) = SIZES
+    match VARIANTS
         .iter()
-        .find(|(label, ..)| *label == size)
-        .expect("size comes from SIZES");
-    if !flavors.contains(&flavor) {
-        bail!("there is no {flavor} variant at {label}. {}", usage());
+        .find(|v| v.size == size && v.flavor == flavor)
+    {
+        Some(v) => Ok(v.name.to_owned()),
+        None => bail!("there is no {flavor} variant at {size}. {}", usage()),
     }
-    Ok(model_id(base(keys), suffix, flavor))
 }
 
-/// What `!model` accepts.
+/// What `!model` accepts, and which variants do not see images.
 pub fn usage() -> String {
-    let sizes: Vec<String> = SIZES
+    let mut sizes: Vec<&str> = VARIANTS.iter().map(|v| v.size).collect();
+    sizes.dedup();
+    let parts: Vec<String> = sizes
         .iter()
-        .map(|(label, _, _, flavors)| {
-            let names: Vec<&str> = flavors
+        .map(|size| {
+            let flavors: Vec<String> = VARIANTS
                 .iter()
-                .map(|f| if f.is_empty() { "normal" } else { f })
+                .filter(|v| v.size == *size)
+                .map(|v| {
+                    let name = if v.flavor.is_empty() {
+                        "normal"
+                    } else {
+                        v.flavor
+                    };
+                    if v.vision {
+                        name.to_owned()
+                    } else {
+                        format!("{name}, no images")
+                    }
+                })
                 .collect();
-            format!("`{label}` ({})", names.join(", "))
+            format!("`{size}` ({})", flavors.join("; "))
         })
         .collect();
-    format!("Sizes and flavors: {}.", sizes.join("; "))
+    format!("Sizes and flavors: {}.", parts.join(" · "))
 }
 
 /// The model a thread without a choice runs.
-pub fn default_model(keys: &Keys) -> String {
-    let (_, suffix, ..) = SIZES
-        .iter()
-        .find(|(label, ..)| *label == DEFAULT_VARIANT)
-        .expect("the default variant exists");
-    model_id(base(keys), suffix, "")
+pub fn default_model() -> String {
+    default_variant().name.to_owned()
 }
 
-/// The context window of a model, from its name.
+/// The context window of a model, by name.
 pub fn window(model: &str) -> u64 {
-    // A name without a size is an old alias of the default variant.
-    SIZES
-        .iter()
-        .find(|(_, suffix, ..)| model.ends_with(suffix))
-        .or_else(|| SIZES.iter().find(|(label, ..)| *label == DEFAULT_VARIANT))
-        .map_or(0, |(_, _, tokens, _)| *tokens)
+    variant(model).unwrap_or_else(default_variant).window
 }
 
 /// The conversation's size after a run: the tokens of the last assistant
@@ -168,16 +262,19 @@ pub fn context_tokens(event: &Value) -> Option<u64> {
 
 /// pi's `models.json`: every variant, on the local server.
 fn models_json(keys: &Keys) -> Value {
-    let models: Vec<Value> = SIZES
+    let models: Vec<Value> = VARIANTS
         .iter()
-        .flat_map(|(_, suffix, tokens, flavors)| {
-            flavors.iter().map(move |flavor| {
-                json!({
-                    "id": model_id(base(keys), suffix, flavor),
-                    "input": ["text", "image"],
-                    "contextWindow": tokens,
-                    "maxTokens": tokens / 4,
-                })
+        .map(|v| {
+            let input = if v.vision {
+                json!(["text", "image"])
+            } else {
+                json!(["text"])
+            };
+            json!({
+                "id": v.name,
+                "input": input,
+                "contextWindow": v.window,
+                "maxTokens": v.window / 4,
             })
         })
         .collect();
@@ -192,16 +289,14 @@ fn models_json(keys: &Keys) -> Value {
 /// pi's `settings.json`: per-model compaction. Ollama answers an over-long
 /// prompt with an error since 0.40, not by cutting it, so compaction must
 /// start in time. pi compacts and retries on that error too.
-fn settings_json(keys: &Keys) -> Value {
-    let overrides: serde_json::Map<String, Value> = SIZES
+fn settings_json() -> Value {
+    let overrides: serde_json::Map<String, Value> = VARIANTS
         .iter()
-        .flat_map(|(_, suffix, tokens, flavors)| {
-            flavors.iter().map(move |flavor| {
-                (
-                    format!("{PROVIDER}/{}", model_id(base(keys), suffix, flavor)),
-                    json!({ "reserveTokens": tokens - compact_at(*tokens) }),
-                )
-            })
+        .map(|v| {
+            (
+                format!("{PROVIDER}/{}", v.name),
+                json!({ "reserveTokens": v.window - compact_at(v.window) }),
+            )
         })
         .collect();
     json!({ "compaction": { "modelOverrides": overrides } })
@@ -230,7 +325,7 @@ pub fn prepare(keys: &Keys) -> Result<Setup> {
     )?;
     write_file(
         &agent_dir.join("settings.json"),
-        serde_json::to_string_pretty(&settings_json(keys))?.as_bytes(),
+        serde_json::to_string_pretty(&settings_json())?.as_bytes(),
     )?;
     Ok(Setup {
         gate: root.join("gate.ts"),
@@ -297,42 +392,82 @@ mod tests {
 
     #[test]
     fn models() {
-        let k = keys();
-        assert_eq!(parse_model(&k, "96").unwrap(), "qwen3.8-27b-96k");
-        assert_eq!(parse_model(&k, "192").unwrap(), "qwen3.8-27b-192k");
-        assert_eq!(parse_model(&k, "262").unwrap(), "qwen3.8-27b-262k");
-        assert_eq!(parse_model(&k, "96 unc").unwrap(), "qwen3.8-27b-unc-96k");
-        assert_eq!(parse_model(&k, "UNC 262").unwrap(), "qwen3.8-27b-unc-262k");
-        assert_eq!(parse_model(&k, "oblit").unwrap(), "qwen3.8-27b-oblit-192k");
-        assert!(parse_model(&k, "96 oblit").is_err());
-        assert!(parse_model(&k, "large").is_err());
-        assert_eq!(default_model(&k), "qwen3.8-27b-192k");
+        assert_eq!(parse_model("96").unwrap(), "qwen3.8-27b-96k-mtp-imggpu");
+        assert_eq!(parse_model("192").unwrap(), "qwen3.8-27b-192k-mtp-imggpu");
+        assert_eq!(parse_model("262").unwrap(), "qwen3.8-27b-262k-mtp-noimg");
+        assert_eq!(
+            parse_model("96 unc").unwrap(),
+            "qwen3.8-27b-unc-96k-mtp-imggpu"
+        );
+        assert_eq!(
+            parse_model("UNC 262").unwrap(),
+            "qwen3.8-27b-unc-262k-mtp-imggpu"
+        );
+        assert_eq!(
+            parse_model("oblit").unwrap(),
+            "qwen3.8-27b-oblit-192k-mtp-noimg"
+        );
+        assert!(parse_model("96 oblit").is_err());
+        assert!(parse_model("large").is_err());
+        assert_eq!(default_model(), "qwen3.8-27b-192k-mtp-imggpu");
+        assert!(usage().contains("`262` (normal, no images; unc; oblit, no images)"));
     }
 
     #[test]
-    fn every_variant_is_in_the_config() {
+    fn old_names_move_to_the_current_ones() {
+        assert_eq!(
+            current("qwen3.8-27b-unc-96k"),
+            "qwen3.8-27b-unc-96k-mtp-imggpu"
+        );
+        assert_eq!(current("qwen3.8-27b"), "qwen3.8-27b-192k-mtp-imggpu");
+        assert_eq!(
+            current("qwen3.8-27b-oblit-192k"),
+            "qwen3.8-27b-oblit-192k-mtp-noimg"
+        );
+        assert_eq!(
+            current("qwen3.8-27b-96k-mtp-imggpu"),
+            "qwen3.8-27b-96k-mtp-imggpu"
+        );
+        assert_eq!(current("something-else"), "something-else");
+    }
+
+    #[test]
+    fn only_vision_models_take_images() {
+        assert!(vision("qwen3.8-27b-unc-96k-mtp-imggpu"));
+        assert!(!vision("qwen3.8-27b-262k-mtp-noimg"));
+        assert!(!vision("qwen3.8-27b-oblit"));
+        assert!(!vision("unknown"));
         let config = models_json(&keys());
-        let ids: Vec<&str> = config["providers"][PROVIDER]["models"]
+        let inputs: Vec<(&str, usize)> = config["providers"][PROVIDER]["models"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|m| m["id"].as_str().unwrap())
+            .map(|m| {
+                (
+                    m["id"].as_str().unwrap(),
+                    m["input"].as_array().unwrap().len(),
+                )
+            })
             .collect();
-        assert_eq!(ids.len(), 8);
-        assert!(ids.contains(&"qwen3.8-27b-oblit-262k"));
+        assert_eq!(inputs.len(), 8);
+        assert!(inputs.contains(&("qwen3.8-27b-262k-mtp-noimg", 1)));
+        assert!(inputs.contains(&("qwen3.8-27b-unc-262k-mtp-imggpu", 2)));
     }
 
     #[test]
     fn compaction_matches_the_chat() {
-        let settings = settings_json(&keys());
+        let settings = settings_json();
         let reserve = |model: &str| {
             settings["compaction"]["modelOverrides"][format!("{PROVIDER}/{model}")]["reserveTokens"]
                 .as_u64()
                 .unwrap()
         };
-        assert_eq!(98_304 - reserve("qwen3.8-27b-unc-96k"), 80_000);
-        assert_eq!(196_608 - reserve("qwen3.8-27b-192k"), 175_000);
-        assert_eq!(262_144 - reserve("qwen3.8-27b-oblit-262k"), 240_000);
+        assert_eq!(98_304 - reserve("qwen3.8-27b-unc-96k-mtp-imggpu"), 80_000);
+        assert_eq!(196_608 - reserve("qwen3.8-27b-192k-mtp-imggpu"), 175_000);
+        assert_eq!(
+            262_144 - reserve("qwen3.8-27b-oblit-262k-mtp-noimg"),
+            240_000
+        );
     }
 
     #[test]
@@ -353,10 +488,10 @@ mod tests {
 
     #[test]
     fn context_sizes() {
-        assert_eq!(window("qwen3.8-27b-96k"), 98_304);
-        assert_eq!(window("qwen3.8-27b-unc-262k"), 262_144);
+        assert_eq!(window("qwen3.8-27b-96k-mtp-imggpu"), 98_304);
+        assert_eq!(window("qwen3.8-27b-unc-262k-mtp-imggpu"), 262_144);
         assert_eq!(window("qwen3.8-27b-192k"), 196_608);
-        assert_eq!(window("qwen3.8-27b"), 196_608);
+        assert_eq!(window("unknown"), 196_608);
         let event = json!({ "messages": [
             { "role": "assistant", "usage": { "totalTokens": 10 } },
             { "role": "assistant", "usage": { "totalTokens": 2651 } },

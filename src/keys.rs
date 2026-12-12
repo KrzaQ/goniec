@@ -44,9 +44,6 @@ pub struct Keys {
     /// `http://localhost:11434/v1`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pi_url: Option<String>,
-    /// The base model of pi bots. Default: `qwen3.8-27b`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pi_model: Option<String>,
     /// The classifier of pi bots. `log` records its verdicts next to the
     /// user's answers and decides nothing. See `gate.rs`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
