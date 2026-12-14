@@ -60,7 +60,17 @@ struct Variant {
 
 /// The variants, with the AI session's alias names (renamed 2026-12-12).
 /// The names no longer follow one pattern, so they are listed, not built.
-const VARIANTS: [Variant; 8] = [
+/// `swift` is a different model, Swift Qwen4-35B-A3B, a fine-tune with
+/// shorter thinking; it exists only at 96k.
+const VARIANTS: [Variant; 9] = [
+    Variant {
+        size: "96",
+        flavor: "swift",
+        name: "qwen4-swift-35b-a3b-96k-imggpu",
+        window: 98_304,
+        vision: true,
+        old: &[],
+    },
     Variant {
         size: "96",
         flavor: "",
@@ -127,7 +137,13 @@ const VARIANTS: [Variant; 8] = [
     },
 ];
 
-/// The variant a bot starts with.
+/// The variant a bot starts with: the same model as the user's Open WebUI,
+/// chosen by the user on 2026-12-14. It sees images, and as a classifier it
+/// gave 12 of 12 right verdicts on the test calls, 0.3 s each once loaded.
+const DEFAULT_NAME: &str = "qwen4-swift-35b-a3b-96k-imggpu";
+
+/// The size a flavor that exists at several sizes gets when `!model` names
+/// no size.
 const DEFAULT_SIZE: &str = "192";
 
 fn variant(name: &str) -> Option<&'static Variant> {
@@ -137,10 +153,7 @@ fn variant(name: &str) -> Option<&'static Variant> {
 }
 
 fn default_variant() -> &'static Variant {
-    VARIANTS
-        .iter()
-        .find(|v| v.size == DEFAULT_SIZE && v.flavor.is_empty())
-        .expect("the default variant exists")
+    variant(DEFAULT_NAME).expect("the default variant exists")
 }
 
 /// The current alias for a model name, which may be an earlier alias saved
@@ -186,12 +199,12 @@ pub fn url(keys: &Keys) -> &str {
 
 /// The model for `!model` arguments, like `96`, `192 unc` or `unc 262`.
 pub fn parse_model(args: &str) -> Result<String> {
-    let mut size = DEFAULT_SIZE;
+    let mut size = None;
     let mut flavor = "";
     for word in args.split_whitespace() {
         let word = word.to_lowercase();
         if let Some(v) = VARIANTS.iter().find(|v| v.size == word) {
-            size = v.size;
+            size = Some(v.size);
         } else if let Some(v) = VARIANTS
             .iter()
             .find(|v| !v.flavor.is_empty() && v.flavor == word)
@@ -201,6 +214,17 @@ pub fn parse_model(args: &str) -> Result<String> {
             bail!("unknown model word `{word}`. {}", usage());
         }
     }
+    // A flavor that exists at one size only needs no size.
+    let sizes: Vec<&str> = VARIANTS
+        .iter()
+        .filter(|v| v.flavor == flavor)
+        .map(|v| v.size)
+        .collect();
+    let size = match (size, sizes.as_slice()) {
+        (Some(size), _) => size,
+        (None, [only]) => only,
+        (None, _) => DEFAULT_SIZE,
+    };
     match VARIANTS
         .iter()
         .find(|v| v.size == size && v.flavor == flavor)
@@ -213,6 +237,7 @@ pub fn parse_model(args: &str) -> Result<String> {
 /// What `!model` accepts, and which variants do not see images.
 pub fn usage() -> String {
     let mut sizes: Vec<&str> = VARIANTS.iter().map(|v| v.size).collect();
+    sizes.sort_by_key(|size| size.parse::<u32>().unwrap_or(0));
     sizes.dedup();
     let parts: Vec<String> = sizes
         .iter()
@@ -409,7 +434,21 @@ mod tests {
         );
         assert!(parse_model("96 oblit").is_err());
         assert!(parse_model("large").is_err());
-        assert_eq!(default_model(), "qwen3.8-27b-192k-mtp-imggpu");
+        assert_eq!(default_model(), "qwen4-swift-35b-a3b-96k-imggpu");
+        assert_eq!(
+            parse_model("swift").unwrap(),
+            "qwen4-swift-35b-a3b-96k-imggpu"
+        );
+        assert_eq!(
+            parse_model("96 swift").unwrap(),
+            "qwen4-swift-35b-a3b-96k-imggpu"
+        );
+        assert!(parse_model("192 swift").is_err());
+        assert_eq!(
+            parse_model("unc").unwrap(),
+            "qwen3.8-27b-unc-192k-mtp-imggpu"
+        );
+        assert!(usage().contains("`96` (swift; normal; unc)"));
         assert!(usage().contains("`262` (normal, no images; unc; oblit, no images)"));
     }
 
@@ -449,7 +488,7 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(inputs.len(), 8);
+        assert_eq!(inputs.len(), 9);
         assert!(inputs.contains(&("qwen3.8-27b-262k-mtp-noimg", 1)));
         assert!(inputs.contains(&("qwen3.8-27b-unc-262k-mtp-imggpu", 2)));
     }
@@ -491,7 +530,7 @@ mod tests {
         assert_eq!(window("qwen3.8-27b-96k-mtp-imggpu"), 98_304);
         assert_eq!(window("qwen3.8-27b-unc-262k-mtp-imggpu"), 262_144);
         assert_eq!(window("qwen3.8-27b-192k"), 196_608);
-        assert_eq!(window("unknown"), 196_608);
+        assert_eq!(window("unknown"), 98_304);
         let event = json!({ "messages": [
             { "role": "assistant", "usage": { "totalTokens": 10 } },
             { "role": "assistant", "usage": { "totalTokens": 2651 } },

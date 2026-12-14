@@ -582,8 +582,11 @@ goniec's own would rebuild pi's tool loop, compaction and sessions.
   may try another way or escalate to the user. After 3 blocks in a row or
   20 in a session, every call goes to the user, so a model cannot reword a
   command until it passes. An unusable answer counts as `forward`.
-- **Choosing the model.** `!model [96|192|262] [unc|oblit]` sets the
-  thread's model; `!model` alone shows it. The variant is part of the
+- **Choosing the model.** `!model [96|192|262] [unc|oblit|swift]` sets the
+  thread's model; `!model` alone shows it. The default is `swift`, Swift
+  Qwen4-35B-A3B at 96k with vision, the same model as the user's Open WebUI
+  (the user's choice, 2026-12-14). As a classifier it gave 12 of 12 right
+  verdicts on the test calls, 0.3 s each; its first load took 72 s. The variant is part of the
   model's Ollama alias. The AI session's aliases name the size, MTP and where images
   are encoded (`qwen3.8-27b-unc-96k-mtp-imggpu`); they follow no single
   pattern, so `pi.rs` lists the eight variants with their window, vision and
