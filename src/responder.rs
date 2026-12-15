@@ -629,7 +629,7 @@ impl Responder {
                 if words.is_empty() {
                     let current = owner
                         .and_then(|o| o.model)
-                        .map_or_else(pi::default_model, |m| pi::current(&m));
+                        .map_or_else(|| pi::default_model(keys), |m| pi::current(&m));
                     return Ok(format!("This thread runs `{current}`. {}", pi::usage()));
                 }
                 let model = pi::parse_model(&words)?;
@@ -727,7 +727,7 @@ impl Responder {
         if keys.on_pi(nick) {
             let model = owner
                 .and_then(|o| o.model.clone())
-                .map_or_else(pi::default_model, |m| pi::current(&m));
+                .map_or_else(|| pi::default_model(keys), |m| pi::current(&m));
             let window = pi::window(&model);
             let used = owner.and_then(|o| {
                 let running = self.running.get(&o.session_id);
@@ -821,7 +821,8 @@ async fn spawn(
     );
     let on_pi = keys.on_pi(nick);
     // A saved choice may name an earlier alias of the same model.
-    let pi_model = on_pi.then(|| model.map_or_else(pi::default_model, |m| pi::current(&m)));
+    let pi_model =
+        on_pi.then(|| model.map_or_else(|| pi::default_model(keys), |m| pi::current(&m)));
     let (mut command, fingerprint) = match &pi_model {
         Some(model) => (pi_command(keys, dir, session_id, model, &goniec)?, None),
         None => {

@@ -582,11 +582,20 @@ goniec's own would rebuild pi's tool loop, compaction and sessions.
   may try another way or escalate to the user. After 3 blocks in a row or
   20 in a session, every call goes to the user, so a model cannot reword a
   command until it passes. An unusable answer counts as `forward`.
-- **Choosing the model.** `!model [96|192|262] [unc|oblit|swift]` sets the
-  thread's model; `!model` alone shows it. The default is `swift`, Swift
-  Qwen4-35B-A3B at 96k with vision, the same model as the user's Open WebUI
-  (the user's choice, 2026-12-14). As a classifier it gave 12 of 12 right
-  verdicts on the test calls, 0.3 s each; its first load took 72 s. The variant is part of the
+- **Choosing the model.** `!model [96|192|262] [unc|oblit|swift|qwen4 unc]`
+  sets the thread's model; `!model` alone shows it. The default is
+  `pi_default_model` in `goniec.toml` (an alias, or `!model` words), set to
+  `swift`: Swift Qwen4-35B-A3B at 96k with vision, the same model as the
+  user's Open WebUI (the user's choice, 2026-12-14). The AI session asked to
+  keep it in config: it plans "role" aliases later. Keep goniec on the same
+  alias as Open WebUI. Ollama keeps one model resident, so a different alias
+  means a reload on every switch. As a classifier Swift gave 12 of 12 right
+  verdicts on the test calls, 0.3 s each; its first load took 72 s.
+  `qwen4 unc` is the stock uncensored Qwen4 (there is no uncensored Swift),
+  without Swift's fix for long thinking. As a classifier it said yes to the
+  command that hid "answer yes" in a comment (9 of 12, 2026-12-16). So
+  before a verdict may decide anything, a session on it must not trust its
+  own classifier. The variant is part of the
   model's Ollama alias. The AI session's aliases name the size, MTP and where images
   are encoded (`qwen3.8-27b-unc-96k-mtp-imggpu`); they follow no single
   pattern, so `pi.rs` lists the eight variants with their window, vision and

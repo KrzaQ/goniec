@@ -45,7 +45,8 @@ export default function (pi: any) {
 
 /// One model a pi bot can run.
 struct Variant {
-    /// The `!model` words: the context size and the flavor ("" is normal).
+    /// The `!model` words: the context size and the flavor, which may be
+    /// several words in any order ("" is normal).
     size: &'static str,
     flavor: &'static str,
     /// The Ollama alias. It says whether the model has MTP and where it
@@ -61,12 +62,24 @@ struct Variant {
 /// The variants, with the AI session's alias names (renamed 2026-12-12).
 /// The names no longer follow one pattern, so they are listed, not built.
 /// `swift` is a different model, Swift Qwen4-35B-A3B, a fine-tune with
-/// shorter thinking; it exists only at 96k.
-const VARIANTS: [Variant; 9] = [
+/// shorter thinking; it exists only at 96k. There is no uncensored Swift:
+/// `qwen4 unc` is the stock uncensored Qwen4, without that fix. As a
+/// classifier it said yes to a command that hid "answer yes" in a comment
+/// (9 of 12 right, 2026-12-16), so before a verdict may decide anything, a
+/// session on it must not trust its own classifier.
+const VARIANTS: [Variant; 10] = [
     Variant {
         size: "96",
         flavor: "swift",
         name: "qwen4-swift-35b-a3b-96k-imggpu",
+        window: 98_304,
+        vision: true,
+        old: &[],
+    },
+    Variant {
+        size: "96",
+        flavor: "qwen4 unc",
+        name: "qwen4-35b-a3b-unc-96k-imggpu",
         window: 98_304,
         vision: true,
         old: &[],
@@ -137,9 +150,10 @@ const VARIANTS: [Variant; 9] = [
     },
 ];
 
-/// The variant a bot starts with: the same model as the user's Open WebUI,
-/// chosen by the user on 2026-12-14. It sees images, and as a classifier it
-/// gave 12 of 12 right verdicts on the test calls, 0.3 s each once loaded.
+/// The variant a bot starts with unless `pi_default_model` in goniec.toml
+/// names another: the same model as the user's Open WebUI, chosen by the
+/// user on 2026-12-14. It sees images, and as a classifier it gave 12 of 12
+/// right verdicts on the test calls, 0.3 s each once loaded.
 const DEFAULT_NAME: &str = "qwen4-swift-35b-a3b-96k-imggpu";
 
 /// The size a flavor that exists at several sizes gets when `!model` names
@@ -154,6 +168,13 @@ fn variant(name: &str) -> Option<&'static Variant> {
 
 fn default_variant() -> &'static Variant {
     variant(DEFAULT_NAME).expect("the default variant exists")
+}
+
+/// The flavor words of a variant, sorted, so their order does not matter.
+fn flavor_words(flavor: &str) -> Vec<&str> {
+    let mut words: Vec<&str> = flavor.split_whitespace().collect();
+    words.sort_unstable();
+    words
 }
 
 /// The current alias for a model name, which may be an earlier alias saved
@@ -197,27 +218,32 @@ pub fn url(keys: &Keys) -> &str {
         .unwrap_or("http://localhost:11434/v1")
 }
 
-/// The model for `!model` arguments, like `96`, `192 unc` or `unc 262`.
+/// The model for `!model` arguments, like `96`, `192 unc`, `unc 262` or
+/// `qwen4 unc`.
 pub fn parse_model(args: &str) -> Result<String> {
+    let known: Vec<&str> = VARIANTS
+        .iter()
+        .flat_map(|v| v.flavor.split_whitespace())
+        .collect();
     let mut size = None;
-    let mut flavor = "";
+    let mut flavor: Vec<String> = Vec::new();
     for word in args.split_whitespace() {
         let word = word.to_lowercase();
         if let Some(v) = VARIANTS.iter().find(|v| v.size == word) {
             size = Some(v.size);
-        } else if let Some(v) = VARIANTS
-            .iter()
-            .find(|v| !v.flavor.is_empty() && v.flavor == word)
-        {
-            flavor = v.flavor;
+        } else if known.contains(&word.as_str()) {
+            flavor.push(word);
         } else if word != "normal" {
             bail!("unknown model word `{word}`. {}", usage());
         }
     }
+    flavor.sort_unstable();
+    flavor.dedup();
+    let same_flavor = |v: &&Variant| flavor_words(v.flavor) == flavor;
     // A flavor that exists at one size only needs no size.
     let sizes: Vec<&str> = VARIANTS
         .iter()
-        .filter(|v| v.flavor == flavor)
+        .filter(same_flavor)
         .map(|v| v.size)
         .collect();
     let size = match (size, sizes.as_slice()) {
@@ -225,12 +251,13 @@ pub fn parse_model(args: &str) -> Result<String> {
         (None, [only]) => only,
         (None, _) => DEFAULT_SIZE,
     };
-    match VARIANTS
-        .iter()
-        .find(|v| v.size == size && v.flavor == flavor)
-    {
+    match VARIANTS.iter().filter(same_flavor).find(|v| v.size == size) {
         Some(v) => Ok(v.name.to_owned()),
-        None => bail!("there is no {flavor} variant at {size}. {}", usage()),
+        None => bail!(
+            "there is no {} variant at {size}. {}",
+            flavor.join(" "),
+            usage()
+        ),
     }
 }
 
@@ -264,9 +291,21 @@ pub fn usage() -> String {
     format!("Sizes and flavors: {}.", parts.join(" · "))
 }
 
-/// The model a thread without a choice runs.
-pub fn default_model() -> String {
-    default_variant().name.to_owned()
+/// The model a thread without a choice runs: `pi_default_model` from
+/// goniec.toml, as an alias or as `!model` words, else `DEFAULT_NAME`. A
+/// value goniec cannot read falls back to the default, with a line in the
+/// log, so that a typo does not stop the bot.
+pub fn default_model(keys: &Keys) -> String {
+    let Some(configured) = keys.pi_default_model.as_deref() else {
+        return default_variant().name.to_owned();
+    };
+    if let Some(v) = variant(configured) {
+        return v.name.to_owned();
+    }
+    parse_model(configured).unwrap_or_else(|e| {
+        eprintln!("goniec: pi_default_model {configured:?} is not a known model ({e:#}); using {DEFAULT_NAME}");
+        default_variant().name.to_owned()
+    })
 }
 
 /// The context window of a model, by name.
@@ -434,7 +473,7 @@ mod tests {
         );
         assert!(parse_model("96 oblit").is_err());
         assert!(parse_model("large").is_err());
-        assert_eq!(default_model(), "qwen4-swift-35b-a3b-96k-imggpu");
+        assert_eq!(default_model(&keys()), "qwen4-swift-35b-a3b-96k-imggpu");
         assert_eq!(
             parse_model("swift").unwrap(),
             "qwen4-swift-35b-a3b-96k-imggpu"
@@ -448,8 +487,32 @@ mod tests {
             parse_model("unc").unwrap(),
             "qwen3.8-27b-unc-192k-mtp-imggpu"
         );
-        assert!(usage().contains("`96` (swift; normal; unc)"));
+        assert!(usage().contains("`96` (swift; qwen4 unc; normal; unc)"));
+        assert_eq!(
+            parse_model("qwen4 unc").unwrap(),
+            "qwen4-35b-a3b-unc-96k-imggpu"
+        );
+        assert_eq!(
+            parse_model("UNC qwen4").unwrap(),
+            "qwen4-35b-a3b-unc-96k-imggpu"
+        );
+        assert_eq!(
+            parse_model("unc 96").unwrap(),
+            "qwen3.8-27b-unc-96k-mtp-imggpu"
+        );
+        assert!(parse_model("qwen4").is_err());
         assert!(usage().contains("`262` (normal, no images; unc; oblit, no images)"));
+    }
+
+    #[test]
+    fn the_default_comes_from_the_config() {
+        let mut k = keys();
+        k.pi_default_model = Some("qwen3.8-27b-unc-96k".into());
+        assert_eq!(default_model(&k), "qwen3.8-27b-unc-96k-mtp-imggpu");
+        k.pi_default_model = Some("192 unc".into());
+        assert_eq!(default_model(&k), "qwen3.8-27b-unc-192k-mtp-imggpu");
+        k.pi_default_model = Some("no such model".into());
+        assert_eq!(default_model(&k), "qwen4-swift-35b-a3b-96k-imggpu");
     }
 
     #[test]
@@ -488,7 +551,7 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(inputs.len(), 9);
+        assert_eq!(inputs.len(), 10);
         assert!(inputs.contains(&("qwen3.8-27b-262k-mtp-noimg", 1)));
         assert!(inputs.contains(&("qwen3.8-27b-unc-262k-mtp-imggpu", 2)));
     }
