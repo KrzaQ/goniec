@@ -582,9 +582,12 @@ goniec's own would rebuild pi's tool loop, compaction and sessions.
   may try another way or escalate to the user. After 3 blocks in a row or
   20 in a session, every call goes to the user, so a model cannot reword a
   command until it passes. An unusable answer counts as `forward`.
-- **Choosing the model.** `!model [96|192|262] [unc|oblit|swift|qwen4 unc]`
-  sets the thread's model; `!model` alone shows it. The default is
-  `pi_default_model` in `goniec.toml` (an alias, or `!model` words), set to
+- **Choosing the model.** `!model [96|192|262|512|768|1m]
+  [unc|oblit|swift|qwen4 unc|glimmer|glimmer unc]` sets the thread's model;
+  `!model` alone shows it. A flavor without a size takes its preferred size
+  (`glimmer` is 768k). The default is the bot's own `model` in its
+  `goniec.toml` entry, else `pi_default_model` (an alias, or `!model`
+  words): `@glimmer` (2026-12-19) runs Glimmer, `@qwen` the general default,
   `swift`: Swift Qwen4-35B-A3B at 96k with vision, the same model as the
   user's Open WebUI (the user's choice, 2026-12-14). The AI session asked to
   keep it in config: it plans "role" aliases later. Keep goniec on the same
@@ -595,7 +598,15 @@ goniec's own would rebuild pi's tool loop, compaction and sessions.
   without Swift's fix for long thinking. As a classifier it said yes to the
   command that hid "answer yes" in a comment (9 of 12, 2026-12-16). So
   before a verdict may decide anything, a session on it must not trust its
-  own classifier. The variant is part of the
+  own classifier.
+  `glimmer` is Meta's Muse Glimmer 1.5 30B at 512k, 768k or 1M, without
+  vision. 1M leaves no VRAM for Jellyfin. Its tool calls fail now and then
+  through an Ollama parser bug (the AI session measured 9 of 10, 7 of 10
+  uncensored). As a classifier it gave 12 of 12, and 11 of 12 uncensored
+  with one cautious miss (2026-12-19), once goniec read only the first JSON
+  value: Ollama leaks Glimmer's end-of-turn token after the verdict.
+  Compaction starts at the window minus 22,144 tokens above 262k, and an
+  answer may take at most 65,536 tokens. The variant is part of the
   model's Ollama alias. The AI session's aliases name the size, MTP and where images
   are encoded (`qwen3.8-27b-unc-96k-mtp-imggpu`); they follow no single
   pattern, so `pi.rs` lists the eight variants with their window, vision and

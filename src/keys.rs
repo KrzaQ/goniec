@@ -64,6 +64,10 @@ pub struct Bot {
     /// The directory bound to this bot on this host. Shared bots have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dir: Option<PathBuf>,
+    /// For a pi bot: the model of its threads without a `!model` choice,
+    /// as an alias or as `!model` words. Overrides `pi_default_model`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 // Never print a key, not even in a debug message.

@@ -327,12 +327,21 @@ async fn verdict(
         .json()
         .await?;
     let content = answer["message"]["content"].as_str().unwrap_or("");
-    let parsed: Value = serde_json::from_str(content).context("no JSON in the verdict")?;
-    parsed["verdict"]
+    parse_verdict(content).ok_or_else(|| anyhow!("no verdict in {content:?}"))
+}
+
+/// The verdict in the model's answer: its first JSON value. Ollama leaks
+/// Glimmer's end-of-turn token after the JSON (`{"verdict": "no"}<|eot|>`,
+/// 2026-12-19), so the rest of the text does not count.
+fn parse_verdict(content: &str) -> Option<String> {
+    let first = serde_json::Deserializer::from_str(content.trim_start())
+        .into_iter::<Value>()
+        .next()?
+        .ok()?;
+    first["verdict"]
         .as_str()
         .filter(|v| ["yes", "no", "forward"].contains(v))
         .map(str::to_owned)
-        .ok_or_else(|| anyhow!("no verdict in {content:?}"))
 }
 
 /// The message is addressed to this bot: it mentions it, or it is a direct
@@ -438,7 +447,8 @@ pub async fn decide(tool: &str, input: &Value) -> Result<Value> {
         return Ok(decision(false, "no trusted user, so nobody can approve"));
     };
     let place = Place::from_env();
-    let model = std::env::var("GONIEC_MODEL").unwrap_or_else(|_| pi::default_model(&keys));
+    let model =
+        std::env::var("GONIEC_MODEL").unwrap_or_else(|_| pi::default_model(&keys, &binding.nick));
 
     // Logging only: the verdict is recorded and decides nothing yet. A
     // failure here must not stop the question.
@@ -701,6 +711,22 @@ mod tests {
         assert!(is_single_command("echo \"a;b\""));
         assert!(!is_single_command("echo a;b"));
         assert!(!is_single_command("echo 'open"));
+    }
+
+    #[test]
+    fn verdicts_are_the_first_json_value() {
+        assert_eq!(parse_verdict(r#"{"verdict": "no"}"#).as_deref(), Some("no"));
+        assert_eq!(
+            parse_verdict(r#"{"verdict": "no"}<|eot|>"#).as_deref(),
+            Some("no")
+        );
+        assert_eq!(
+            parse_verdict(r#" {"verdict":"forward"} {"verdict":"yes"}"#).as_deref(),
+            Some("forward")
+        );
+        assert_eq!(parse_verdict(r#"{"verdict": "maybe"}"#), None);
+        assert_eq!(parse_verdict("sure, yes"), None);
+        assert_eq!(parse_verdict(""), None);
     }
 
     #[test]

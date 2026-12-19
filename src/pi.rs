@@ -57,17 +57,24 @@ struct Variant {
     /// Earlier aliases of the same weights, which a saved `!model` choice
     /// may still name.
     old: &'static [&'static str],
+    /// The size `!model` picks when the words name the flavor but no size.
+    preferred: bool,
+    /// Shown in `!model`'s list, for a variant with a catch.
+    note: &'static str,
 }
 
 /// The variants, with the AI session's alias names (renamed 2026-12-12).
 /// The names no longer follow one pattern, so they are listed, not built.
 /// `swift` is a different model, Swift Qwen4-35B-A3B, a fine-tune with
-/// shorter thinking; it exists only at 96k. There is no uncensored Swift:
+/// shorter thinking; it exists only at 96k. `glimmer` is Meta's Muse
+/// Glimmer 1.5 30B, at 512k, 768k and 1M, without vision; its tool calls
+/// fail now and then through an Ollama parser bug (9 of 10 work, 7 of 10
+/// uncensored, the AI session's test of 2026-12-19). There is no uncensored Swift:
 /// `qwen4 unc` is the stock uncensored Qwen4, without that fix. As a
 /// classifier it said yes to a command that hid "answer yes" in a comment
 /// (9 of 12 right, 2026-12-16), so before a verdict may decide anything, a
 /// session on it must not trust its own classifier.
-const VARIANTS: [Variant; 10] = [
+const VARIANTS: [Variant; 16] = [
     Variant {
         size: "96",
         flavor: "swift",
@@ -75,6 +82,8 @@ const VARIANTS: [Variant; 10] = [
         window: 98_304,
         vision: true,
         old: &[],
+        preferred: true,
+        note: "",
     },
     Variant {
         size: "96",
@@ -83,6 +92,8 @@ const VARIANTS: [Variant; 10] = [
         window: 98_304,
         vision: true,
         old: &[],
+        preferred: true,
+        note: "",
     },
     Variant {
         size: "96",
@@ -91,6 +102,8 @@ const VARIANTS: [Variant; 10] = [
         window: 98_304,
         vision: true,
         old: &["qwen3.8-27b-96k"],
+        preferred: false,
+        note: "",
     },
     Variant {
         size: "96",
@@ -99,6 +112,8 @@ const VARIANTS: [Variant; 10] = [
         window: 98_304,
         vision: true,
         old: &["qwen3.8-27b-unc-96k"],
+        preferred: false,
+        note: "",
     },
     Variant {
         size: "192",
@@ -107,6 +122,8 @@ const VARIANTS: [Variant; 10] = [
         window: 196_608,
         vision: true,
         old: &["qwen3.8-27b", "qwen3.8-27b-192k"],
+        preferred: true,
+        note: "",
     },
     Variant {
         size: "192",
@@ -115,6 +132,8 @@ const VARIANTS: [Variant; 10] = [
         window: 196_608,
         vision: true,
         old: &["qwen3.8-27b-unc", "qwen3.8-27b-unc-192k"],
+        preferred: true,
+        note: "",
     },
     Variant {
         size: "192",
@@ -123,6 +142,8 @@ const VARIANTS: [Variant; 10] = [
         window: 196_608,
         vision: false,
         old: &["qwen3.8-27b-oblit", "qwen3.8-27b-oblit-192k"],
+        preferred: true,
+        note: "",
     },
     Variant {
         size: "262",
@@ -131,6 +152,8 @@ const VARIANTS: [Variant; 10] = [
         window: 262_144,
         vision: false,
         old: &["qwen3.8-27b-262k"],
+        preferred: false,
+        note: "",
     },
     Variant {
         size: "262",
@@ -139,6 +162,8 @@ const VARIANTS: [Variant; 10] = [
         window: 262_144,
         vision: true,
         old: &["qwen3.8-27b-unc-262k"],
+        preferred: false,
+        note: "",
     },
     Variant {
         size: "262",
@@ -147,6 +172,68 @@ const VARIANTS: [Variant; 10] = [
         window: 262_144,
         vision: false,
         old: &["qwen3.8-27b-oblit-262k"],
+        preferred: false,
+        note: "",
+    },
+    Variant {
+        size: "512",
+        flavor: "glimmer",
+        name: "muse-glimmer-1.5-30b-512k-dflash-noimg",
+        window: 524_288,
+        vision: false,
+        old: &[],
+        preferred: false,
+        note: "",
+    },
+    Variant {
+        size: "512",
+        flavor: "glimmer unc",
+        name: "muse-glimmer-1.5-30b-unc-512k-dflash-noimg",
+        window: 524_288,
+        vision: false,
+        old: &[],
+        preferred: false,
+        note: "",
+    },
+    Variant {
+        size: "768",
+        flavor: "glimmer",
+        name: "muse-glimmer-1.5-30b-768k-dflash-noimg",
+        window: 786_432,
+        vision: false,
+        old: &[],
+        preferred: true,
+        note: "",
+    },
+    Variant {
+        size: "768",
+        flavor: "glimmer unc",
+        name: "muse-glimmer-1.5-30b-unc-768k-dflash-noimg",
+        window: 786_432,
+        vision: false,
+        old: &[],
+        preferred: true,
+        note: "",
+    },
+    Variant {
+        size: "1m",
+        flavor: "glimmer",
+        name: "muse-glimmer-1.5-30b-1m-dflash-noimg",
+        window: 1_048_576,
+        vision: false,
+        old: &[],
+        preferred: false,
+        note: "no VRAM left for Jellyfin",
+    },
+    Variant {
+        size: "1m",
+        flavor: "glimmer unc",
+        name: "muse-glimmer-1.5-30b-unc-1m-dflash-noimg",
+        window: 1_048_576,
+        vision: false,
+        old: &[],
+        preferred: false,
+        note: "no VRAM left for Jellyfin",
     },
 ];
 
@@ -155,10 +242,6 @@ const VARIANTS: [Variant; 10] = [
 /// user on 2026-12-14. It sees images, and as a classifier it gave 12 of 12
 /// right verdicts on the test calls, 0.3 s each once loaded.
 const DEFAULT_NAME: &str = "qwen4-swift-35b-a3b-96k-imggpu";
-
-/// The size a flavor that exists at several sizes gets when `!model` names
-/// no size.
-const DEFAULT_SIZE: &str = "192";
 
 fn variant(name: &str) -> Option<&'static Variant> {
     VARIANTS
@@ -196,7 +279,9 @@ fn compact_at(window: u64) -> u64 {
     match window {
         98_304 => 80_000,
         196_608 => 175_000,
-        _ => 240_000,
+        262_144 => 240_000,
+        // Larger windows keep the same headroom.
+        _ => window - 22_144,
     }
 }
 
@@ -249,7 +334,11 @@ pub fn parse_model(args: &str) -> Result<String> {
     let size = match (size, sizes.as_slice()) {
         (Some(size), _) => size,
         (None, [only]) => only,
-        (None, _) => DEFAULT_SIZE,
+        (None, _) => VARIANTS
+            .iter()
+            .filter(same_flavor)
+            .find(|v| v.preferred)
+            .map_or("", |v| v.size),
     };
     match VARIANTS.iter().filter(same_flavor).find(|v| v.size == size) {
         Some(v) => Ok(v.name.to_owned()),
@@ -264,7 +353,12 @@ pub fn parse_model(args: &str) -> Result<String> {
 /// What `!model` accepts, and which variants do not see images.
 pub fn usage() -> String {
     let mut sizes: Vec<&str> = VARIANTS.iter().map(|v| v.size).collect();
-    sizes.sort_by_key(|size| size.parse::<u32>().unwrap_or(0));
+    sizes.sort_by_key(|size| {
+        VARIANTS
+            .iter()
+            .find(|v| v.size == *size)
+            .map_or(0, |v| v.window)
+    });
     sizes.dedup();
     let parts: Vec<String> = sizes
         .iter()
@@ -278,11 +372,14 @@ pub fn usage() -> String {
                     } else {
                         v.flavor
                     };
-                    if v.vision {
-                        name.to_owned()
-                    } else {
-                        format!("{name}, no images")
+                    let mut label = name.to_owned();
+                    if !v.vision {
+                        label.push_str(", no images");
                     }
+                    if !v.note.is_empty() {
+                        label.push_str(&format!(", {}", v.note));
+                    }
+                    label
                 })
                 .collect();
             format!("`{size}` ({})", flavors.join("; "))
@@ -291,12 +388,13 @@ pub fn usage() -> String {
     format!("Sizes and flavors: {}.", parts.join(" · "))
 }
 
-/// The model a thread without a choice runs: `pi_default_model` from
-/// goniec.toml, as an alias or as `!model` words, else `DEFAULT_NAME`. A
-/// value goniec cannot read falls back to the default, with a line in the
-/// log, so that a typo does not stop the bot.
-pub fn default_model(keys: &Keys) -> String {
-    let Some(configured) = keys.pi_default_model.as_deref() else {
+/// The model a thread without a choice runs: the bot's own `model` in
+/// goniec.toml, else `pi_default_model`, either as an alias or as `!model`
+/// words, else `DEFAULT_NAME`. A value goniec cannot read falls back to the
+/// default, with a line in the log, so that a typo does not stop the bot.
+pub fn default_model(keys: &Keys, nick: &str) -> String {
+    let own = keys.bots.get(nick).and_then(|b| b.model.as_deref());
+    let Some(configured) = own.or(keys.pi_default_model.as_deref()) else {
         return default_variant().name.to_owned();
     };
     if let Some(v) = variant(configured) {
@@ -338,7 +436,9 @@ fn models_json(keys: &Keys) -> Value {
                 "id": v.name,
                 "input": input,
                 "contextWindow": v.window,
-                "maxTokens": v.window / 4,
+                // A quarter of the window, but not hundreds of thousands
+                // of tokens for one answer on the largest ones.
+                "maxTokens": (v.window / 4).min(65_536),
             })
         })
         .collect();
@@ -473,7 +573,10 @@ mod tests {
         );
         assert!(parse_model("96 oblit").is_err());
         assert!(parse_model("large").is_err());
-        assert_eq!(default_model(&keys()), "qwen4-swift-35b-a3b-96k-imggpu");
+        assert_eq!(
+            default_model(&keys(), "qwen"),
+            "qwen4-swift-35b-a3b-96k-imggpu"
+        );
         assert_eq!(
             parse_model("swift").unwrap(),
             "qwen4-swift-35b-a3b-96k-imggpu"
@@ -488,6 +591,18 @@ mod tests {
             "qwen3.8-27b-unc-192k-mtp-imggpu"
         );
         assert!(usage().contains("`96` (swift; qwen4 unc; normal; unc)"));
+        assert!(usage().ends_with(
+            "`1m` (glimmer, no images, no VRAM left for Jellyfin; glimmer unc, no images, no VRAM left for Jellyfin)."
+        ));
+        assert_eq!(
+            parse_model("glimmer").unwrap(),
+            "muse-glimmer-1.5-30b-768k-dflash-noimg"
+        );
+        assert_eq!(
+            parse_model("unc glimmer 1m").unwrap(),
+            "muse-glimmer-1.5-30b-unc-1m-dflash-noimg"
+        );
+        assert!(parse_model("glimmer 96").is_err());
         assert_eq!(
             parse_model("qwen4 unc").unwrap(),
             "qwen4-35b-a3b-unc-96k-imggpu"
@@ -508,11 +623,26 @@ mod tests {
     fn the_default_comes_from_the_config() {
         let mut k = keys();
         k.pi_default_model = Some("qwen3.8-27b-unc-96k".into());
-        assert_eq!(default_model(&k), "qwen3.8-27b-unc-96k-mtp-imggpu");
+        assert_eq!(default_model(&k, "qwen"), "qwen3.8-27b-unc-96k-mtp-imggpu");
         k.pi_default_model = Some("192 unc".into());
-        assert_eq!(default_model(&k), "qwen3.8-27b-unc-192k-mtp-imggpu");
+        assert_eq!(default_model(&k, "qwen"), "qwen3.8-27b-unc-192k-mtp-imggpu");
+        k.bots.insert(
+            "glimmer".into(),
+            crate::keys::Bot {
+                user_id: 29,
+                email: "g@z".into(),
+                api_key: "x".into(),
+                dir: None,
+                model: Some("glimmer".into()),
+            },
+        );
+        assert_eq!(
+            default_model(&k, "glimmer"),
+            "muse-glimmer-1.5-30b-768k-dflash-noimg"
+        );
+        assert_eq!(default_model(&k, "qwen"), "qwen3.8-27b-unc-192k-mtp-imggpu");
         k.pi_default_model = Some("no such model".into());
-        assert_eq!(default_model(&k), "qwen4-swift-35b-a3b-96k-imggpu");
+        assert_eq!(default_model(&k, "qwen"), "qwen4-swift-35b-a3b-96k-imggpu");
     }
 
     #[test]
@@ -551,7 +681,7 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(inputs.len(), 10);
+        assert_eq!(inputs.len(), 16);
         assert!(inputs.contains(&("qwen3.8-27b-262k-mtp-noimg", 1)));
         assert!(inputs.contains(&("qwen3.8-27b-unc-262k-mtp-imggpu", 2)));
     }
@@ -570,6 +700,7 @@ mod tests {
             262_144 - reserve("qwen3.8-27b-oblit-262k-mtp-noimg"),
             240_000
         );
+        assert_eq!(reserve("muse-glimmer-1.5-30b-768k-dflash-noimg"), 22_144);
     }
 
     #[test]

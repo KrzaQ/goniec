@@ -91,6 +91,7 @@ impl Owner {
             email: owned.username.clone(),
             api_key: owned.api_key.clone(),
             dir: None,
+            model: None,
         };
         keys.bots.insert(nick.to_owned(), bot.clone());
         keys.save()?;
