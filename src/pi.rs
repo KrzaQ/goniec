@@ -67,7 +67,7 @@ struct Variant {
 /// The names no longer follow one pattern, so they are listed, not built.
 /// `swift` is a different model, Swift Qwen4-35B-A3B, a fine-tune with
 /// shorter thinking; it exists only at 96k. `glimmer` is Meta's Muse
-/// Glimmer 1.5 30B, at 512k, 768k and 1M, without vision; its tool calls
+/// Glimmer 1.5 30B, at 512k and 768k with vision, at 1M without; its tool calls
 /// fail now and then through an Ollama parser bug (9 of 10 work, 7 of 10
 /// uncensored, the AI session's test of 2026-12-19). There is no uncensored Swift:
 /// `qwen4 unc` is the stock uncensored Qwen4, without that fix. As a
@@ -178,40 +178,40 @@ const VARIANTS: [Variant; 16] = [
     Variant {
         size: "512",
         flavor: "glimmer",
-        name: "muse-glimmer-1.5-30b-512k-dflash-noimg",
+        name: "muse-glimmer-1.5-30b-512k-dflash-imggpu",
         window: 524_288,
-        vision: false,
-        old: &[],
+        vision: true,
+        old: &["muse-glimmer-1.5-30b-512k-dflash-noimg"],
         preferred: false,
         note: "",
     },
     Variant {
         size: "512",
         flavor: "glimmer unc",
-        name: "muse-glimmer-1.5-30b-unc-512k-dflash-noimg",
+        name: "muse-glimmer-1.5-30b-unc-512k-dflash-imggpu",
         window: 524_288,
-        vision: false,
-        old: &[],
+        vision: true,
+        old: &["muse-glimmer-1.5-30b-unc-512k-dflash-noimg"],
         preferred: false,
         note: "",
     },
     Variant {
         size: "768",
         flavor: "glimmer",
-        name: "muse-glimmer-1.5-30b-768k-dflash-noimg",
+        name: "muse-glimmer-1.5-30b-768k-dflash-imggpu",
         window: 786_432,
-        vision: false,
-        old: &[],
+        vision: true,
+        old: &["muse-glimmer-1.5-30b-768k-dflash-noimg"],
         preferred: true,
         note: "",
     },
     Variant {
         size: "768",
         flavor: "glimmer unc",
-        name: "muse-glimmer-1.5-30b-unc-768k-dflash-noimg",
+        name: "muse-glimmer-1.5-30b-unc-768k-dflash-imggpu",
         window: 786_432,
-        vision: false,
-        old: &[],
+        vision: true,
+        old: &["muse-glimmer-1.5-30b-unc-768k-dflash-noimg"],
         preferred: true,
         note: "",
     },
@@ -596,7 +596,7 @@ mod tests {
         ));
         assert_eq!(
             parse_model("glimmer").unwrap(),
-            "muse-glimmer-1.5-30b-768k-dflash-noimg"
+            "muse-glimmer-1.5-30b-768k-dflash-imggpu"
         );
         assert_eq!(
             parse_model("unc glimmer 1m").unwrap(),
@@ -638,7 +638,7 @@ mod tests {
         );
         assert_eq!(
             default_model(&k, "glimmer"),
-            "muse-glimmer-1.5-30b-768k-dflash-noimg"
+            "muse-glimmer-1.5-30b-768k-dflash-imggpu"
         );
         assert_eq!(default_model(&k, "qwen"), "qwen3.8-27b-unc-192k-mtp-imggpu");
         k.pi_default_model = Some("no such model".into());
@@ -661,6 +661,20 @@ mod tests {
             "qwen3.8-27b-96k-mtp-imggpu"
         );
         assert_eq!(current("something-else"), "something-else");
+    }
+
+    #[test]
+    fn glimmer_without_vision_moves_to_the_vision_alias() {
+        assert_eq!(
+            current("muse-glimmer-1.5-30b-unc-512k-dflash-noimg"),
+            "muse-glimmer-1.5-30b-unc-512k-dflash-imggpu"
+        );
+        assert_eq!(
+            parse_model("glimmer unc 512").unwrap(),
+            "muse-glimmer-1.5-30b-unc-512k-dflash-imggpu"
+        );
+        assert!(vision("muse-glimmer-1.5-30b-unc-512k-dflash-imggpu"));
+        assert!(!vision("muse-glimmer-1.5-30b-1m-dflash-noimg"));
     }
 
     #[test]
@@ -700,7 +714,7 @@ mod tests {
             262_144 - reserve("qwen3.8-27b-oblit-262k-mtp-noimg"),
             240_000
         );
-        assert_eq!(reserve("muse-glimmer-1.5-30b-768k-dflash-noimg"), 22_144);
+        assert_eq!(reserve("muse-glimmer-1.5-30b-768k-dflash-imggpu"), 22_144);
     }
 
     #[test]

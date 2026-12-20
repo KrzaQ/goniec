@@ -599,8 +599,12 @@ goniec's own would rebuild pi's tool loop, compaction and sessions.
   command that hid "answer yes" in a comment (9 of 12, 2026-12-16). So
   before a verdict may decide anything, a session on it must not trust its
   own classifier.
-  `glimmer` is Meta's Muse Glimmer 1.5 30B at 512k, 768k or 1M, without
-  vision. 1M leaves no VRAM for Jellyfin. Its tool calls fail now and then
+  `glimmer` is Meta's Muse Glimmer 1.5 30B at 512k or 768k with vision
+  (the `-imggpu` aliases since 2026-12-20; the `-noimg` ones are earlier
+  aliases), or 1M without. 1M leaves no VRAM for Jellyfin. With vision it
+  answered an image correctly through the OpenAI API, with and without a
+  reasoning effort; the AI session saw empty answers only with thinking
+  off. Its tool calls fail now and then
   through an Ollama parser bug (the AI session measured 9 of 10, 7 of 10
   uncensored). As a classifier it gave 12 of 12, and 11 of 12 uncensored
   with one cautious miss (2026-12-19), once goniec read only the first JSON
